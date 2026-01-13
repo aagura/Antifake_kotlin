@@ -40,10 +40,14 @@ fun MainScreen() {
 
             scope.launch {
                 checkResult = when (val result = VideoAnalyzer.checkVideo(context, it)) {
-                    C2PAResult.Found -> "Видео содержит маркеры C2PA"
+                    is C2PAResult.Found -> {
+                        val src = result.sources.joinToString { it.name }
+                        "Обнаружены маркеры C2PA\nИсточник: $src\nКоличество: ${result.count}"
+                    }
                     C2PAResult.NotFound -> "Маркеры C2PA не обнаружены"
                     is C2PAResult.Error -> "Ошибка анализа: ${result.message}"
                 }
+
 
 
 
