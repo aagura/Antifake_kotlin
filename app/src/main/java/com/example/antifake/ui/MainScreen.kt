@@ -14,6 +14,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.antifake.VideoAnalyzer
+import com.example.antifake.C2PAResult
 import kotlinx.coroutines.launch
 
 @Composable
@@ -38,11 +39,14 @@ fun MainScreen() {
             checking = true
 
             scope.launch {
-                checkResult = VideoAnalyzer.checkVideoForMarkers(context, it)
-                    .let { hasMarkers ->
-                        if (hasMarkers) "Видео содержит маркеры C2PA"
-                        else "Видео не содержит маркеры C2PA"
-                    }
+                checkResult = when (val result = VideoAnalyzer.checkVideo(context, it)) {
+                    C2PAResult.Found -> "Видео содержит маркеры C2PA"
+                    C2PAResult.NotFound -> "Маркеры C2PA не обнаружены"
+                    is C2PAResult.Error -> "Ошибка анализа: ${result.message}"
+                }
+
+
+
                 checking = false
             }
         }
