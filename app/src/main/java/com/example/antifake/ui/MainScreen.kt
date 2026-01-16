@@ -13,8 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.example.antifake.VideoAnalyzer
-import com.example.antifake.C2PAResult
+import com.example.antifake.analyzer.VideoAnalyzer
+import com.example.antifake.model.C2PAResult
 import kotlinx.coroutines.launch
 
 @Composable
