@@ -7,6 +7,8 @@ import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -54,83 +56,103 @@ fun MainScreen() {
     }
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier = Modifier.fillMaxSize()
     ) {
+        // Верхние кнопки закреплены
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Button(
+                onClick = { videoPickerLauncher.launch("video/*") },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Выбрать видео")
+            }
 
-        Button(onClick = { videoPickerLauncher.launch("video/*") }) {
-            Text("Выбрать видео")
-        }
-
-        selectedVideoUri?.let { uri ->
-            key(uri) {
-                AndroidView(
-                    factory = { ctx ->
-                        VideoView(ctx).apply {
-                            setVideoURI(uri)
-                            setOnPreparedListener { mp ->
-                                mp.isLooping = true
-                                start()
-                            }
-                            setOnErrorListener { _, _, _ ->
-                                playbackError = true
-                                true
-                            }
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                500
-                            )
-                        }
-                    },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(500.dp)
-                )
+            Button(
+                onClick = { activity?.finish() },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Выход из приложения")
             }
         }
 
+        // Прокручиваемая область для видео и текста
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
 
-        if (playbackError) {
-            Text(
-                text = "Ошибка воспроизведения видео",
-                color = MaterialTheme.colorScheme.error
-            )
-        }
+            selectedVideoUri?.let { uri ->
+                key(uri) {
+                    AndroidView(
+                        factory = { ctx ->
+                            VideoView(ctx).apply {
+                                setVideoURI(uri)
+                                setOnPreparedListener { mp ->
+                                    mp.isLooping = true
+                                    start()
+                                }
+                                setOnErrorListener { _, _, _ ->
+                                    playbackError = true
+                                    true
+                                }
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    500
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(500.dp)
+                    )
+                }
+            }
 
-        if (checking) {
-            Text("Идет анализ...")
-        }
-
-        checkResult?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodyLarge
-            )
-        }
-
-        if (weakIndicators.isNotEmpty()) {
-            Text(
-                text = "Обнаружены слабые индикаторы:",
-                style = MaterialTheme.typography.titleMedium
-            )
-
-            weakIndicators.forEach {
+            if (playbackError) {
                 Text(
-                    text = "• ${it.description}",
-                    style = MaterialTheme.typography.bodyMedium
+                    text = "Ошибка воспроизведения видео",
+                    color = MaterialTheme.colorScheme.error
                 )
             }
-        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+            if (checking) {
+                Text("Идет анализ...")
+            }
 
-        Button(onClick = { activity?.finish() }) {
-            Text("Выход из приложения")
+            checkResult?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+
+            if (weakIndicators.isNotEmpty()) {
+                Text(
+                    text = "Обнаружены слабые индикаторы:",
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                weakIndicators.forEach {
+                    Text(
+                        text = "• ${it.description}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
+
 
 /**
  * Формирование текста результата C2PA
