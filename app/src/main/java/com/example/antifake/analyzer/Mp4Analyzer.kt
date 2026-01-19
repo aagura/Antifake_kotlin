@@ -1,41 +1,58 @@
 package com.example.antifake.analyzer
 
+import com.example.antifake.model.AnalysisReport
 import com.example.antifake.model.C2PAResult
+import com.example.antifake.model.WeakIndicator
 import java.io.InputStream
+import android.util.Log
 
-internal object Mp4Analyzer {
 
-    private val C2PA_UUID = byteArrayOf(
-        0x3D, 0xF0.toByte(), 0x0D, 0x10,
-        0x9C.toByte(), 0xB0.toByte(), 0x4B, 0x5B,
-        0x83.toByte(), 0xB2.toByte(), 0x63, 0x96.toByte(),
-        0xC4.toByte(), 0x41, 0xF1.toByte(), 0x5B
-    )
+/**
+ * Анализатор MP4 на наличие C2PA и слабых индикаторов
+ */
+object Mp4Analyzer {
 
-    fun analyze(input: InputStream): C2PAResult {
-        val sources = mutableSetOf<C2PAResult.Source>()
-        val found = Mp4BoxWalker.walk(
-            input = input,
-            remaining = Long.MAX_VALUE,
-            depth = 0,
-            sources = sources
-        )
+    private const val TAG = "Mp4Analyzer"
+    fun analyze(input: InputStream): AnalysisReport {
 
-        return if (found > 0) {
+        val weakIndicators = mutableListOf<WeakIndicator>()
+        val c2paSources = mutableSetOf<C2PAResult.Source>()
+
+        Mp4BoxWalker.walk(input) { path, type, _ ->
+
+            when (type) {
+
+                "beam" -> {
+                    Log.d(TAG, "Weak indicator detected: BEAM box at $path")
+                    weakIndicators += WeakIndicator.BeamBox
+                }
+
+                "meta" -> {
+                    Log.d(TAG, "Weak indicator detected: META box at $path")
+                    weakIndicators += WeakIndicator.MetaBox
+                }
+
+                "uuid" -> {
+                    Log.d(TAG, "UUID box found at $path")
+                    c2paSources += C2PAResult.Source.UUID_BOX
+                    weakIndicators += WeakIndicator.UuidBox
+                }
+            }
+        }
+
+
+        val c2pa = if (c2paSources.isNotEmpty()) {
             C2PAResult.Found(
-                sources = sources,
-                count = found
+                sources = c2paSources,
+                count = c2paSources.size
             )
         } else {
             C2PAResult.NotFound
         }
-    }
 
-    internal fun checkUuidBox(input: InputStream, boxSize: Long): Boolean {
-        val uuid = ByteArray(16)
-        if (input.read(uuid) < 16) return false
-
-        Mp4Utils.skip(input, boxSize - 24)
-        return uuid.contentEquals(C2PA_UUID)
+        return AnalysisReport(
+            c2pa = c2pa,
+            weakIndicators = weakIndicators
+        )
     }
 }

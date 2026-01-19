@@ -1,66 +1,69 @@
 package com.example.antifake.analyzer
 
 import android.util.Log
-import com.example.antifake.model.C2PAResult
-
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 
-internal object Mp4BoxWalker {
+/**
+ * Низкоуровневый обход MP4-боксов (ISO BMFF)
+ */
+object Mp4BoxWalker {
 
     private const val TAG = "Mp4BoxWalker"
 
     fun walk(
         input: InputStream,
-        remaining: Long,
+        onBox: (path: String, type: String, size: Long) -> Unit
+    ) {
+        walkInternal(input, 0, "", onBox)
+    }
+
+    private fun walkInternal(
+        input: InputStream,
         depth: Int,
-        sources: MutableSet<C2PAResult.Source>
-    ): Int {
-        var bytesLeft = remaining
-        var found = 0
-        val header = ByteArray(8)
-        val indent = "  ".repeat(depth)
+        path: String,
+        onBox: (path: String, type: String, size: Long) -> Unit
+    ) {
+        while (true) {
+            val header = ByteArray(8)
+            val read = input.read(header)
+            if (read < 8) return
 
-        while (bytesLeft >= 8) {
-            if (input.read(header) < 8) break
+            val buffer = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
+            val size32 = buffer.int.toLong()
+            val typeBytes = ByteArray(4)
+            buffer.get(typeBytes)
+            val type = String(typeBytes, Charsets.US_ASCII)
 
-            val size32 = Mp4Utils.readUInt32(header, 0)
-            val type = String(header, 4, 4)
+            if (size32 < 8) return
 
-            val boxSize = when (size32) {
-                0L -> break
-                1L -> Mp4Utils.readUInt64(input)
-                else -> size32
+            val fullPath = if (path.isEmpty()) type else "$path/$type"
+
+            Log.d(TAG, "${"  ".repeat(depth)}↳ $type ($size32)")
+            onBox(fullPath, type, size32)
+
+            val payloadSize = size32 - 8
+            if (payloadSize <= 0) continue
+
+            if (isContainer(type)) {
+                val limited = input.readNBytes(payloadSize.toInt())
+                walkInternal(
+                    limited.inputStream(),
+                    depth + 1,
+                    fullPath,
+                    onBox
+                )
+            } else {
+                input.skip(payloadSize)
             }
-
-            Log.d(TAG, "$indent↳ $type ($boxSize)")
-
-            val payloadSize = boxSize - 8
-            if (payloadSize <= 0 || payloadSize > bytesLeft) break
-
-            when (type) {
-                "uuid" -> {
-                    if (Mp4Analyzer.checkUuidBox(input, boxSize)) {
-                        sources += C2PAResult.Source.UUID_BOX
-                        found++
-                    }
-                }
-
-                "meta", "udta", "moov", "trak", "mdia", "minf", "stbl" -> {
-                    if (type == "meta") Mp4Utils.skip(input, 4)
-                    found += walk(
-                        input,
-                        payloadSize,
-                        depth + 1,
-                        sources
-                    )
-                }
-
-                else -> Mp4Utils.skip(input, payloadSize)
-            }
-
-            bytesLeft -= boxSize
         }
+    }
 
-        return found
+    private fun isContainer(type: String): Boolean {
+        return type in setOf(
+            "moov", "trak", "mdia", "minf", "stbl",
+            "dinf", "edts", "udta", "meta"
+        )
     }
 }
