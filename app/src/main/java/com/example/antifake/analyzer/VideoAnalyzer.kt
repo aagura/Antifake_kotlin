@@ -9,42 +9,37 @@ import java.io.InputStream
 object VideoAnalyzer {
 
     /**
-     * Точка входа для UI.
-     * Открывает video URI и анализирует контейнер MP4.
+     * Быстрая проверка — только C2PA (если понадобится)
      */
     suspend fun checkVideo(
         context: Context,
         uri: Uri
     ): C2PAResult {
-        return try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                val report = analyzeMp4(input)
-                report.c2pa
-            } ?: C2PAResult.Error("Не удалось открыть файл")
-        } catch (e: Exception) {
-            C2PAResult.Error(e.message ?: "Неизвестная ошибка")
-        }
+        return analyzeFull(context, uri).c2pa
     }
 
     /**
-     * Расширенный анализ (если позже понадобится UI-отчёт)
+     * Полный анализ: C2PA + слабые индикаторы
      */
     suspend fun analyzeFull(
         context: Context,
         uri: Uri
     ): AnalysisReport {
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            return analyzeMp4(input)
+        return try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                analyzeMp4(input)
+            } ?: AnalysisReport(
+                c2pa = C2PAResult.Error("Не удалось открыть файл"),
+                weakIndicators = emptyList()
+            )
+        } catch (e: Exception) {
+            AnalysisReport(
+                c2pa = C2PAResult.Error(e.message ?: "Ошибка анализа"),
+                weakIndicators = emptyList()
+            )
         }
-        return AnalysisReport(
-            c2pa = C2PAResult.Error("Не удалось открыть файл"),
-            weakIndicators = emptyList()
-        )
     }
 
-    /**
-     * Анализ MP4 потока
-     */
     private fun analyzeMp4(input: InputStream): AnalysisReport {
         return Mp4Analyzer.analyze(input)
     }

@@ -15,10 +15,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.antifake.analyzer.VideoAnalyzer
 import com.example.antifake.model.C2PAResult
+import com.example.antifake.model.WeakIndicator
 import kotlinx.coroutines.launch
 
 @Composable
 fun MainScreen() {
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val activity = context as? Activity
@@ -26,30 +28,25 @@ fun MainScreen() {
     var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
     var playbackError by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
-    var checkResult by remember { mutableStateOf<String?>(null) }
 
-    // Лаунчер для выбора видео
+    var checkResult by remember { mutableStateOf<String?>(null) }
+    var weakIndicators by remember { mutableStateOf<List<WeakIndicator>>(emptyList()) }
+
     val videoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
         uri?.let {
             selectedVideoUri = it
             playbackError = false
-            checkResult = null
             checking = true
+            checkResult = null
+            weakIndicators = emptyList()
 
             scope.launch {
-                checkResult = when (val result = VideoAnalyzer.checkVideo(context, it)) {
-                    is C2PAResult.Found -> {
-                        val src = result.sources.joinToString { it.name }
-                        "Обнаружены маркеры C2PA\nИсточник: $src\nКоличество: ${result.count}"
-                    }
-                    C2PAResult.NotFound -> "Маркеры C2PA не обнаружены"
-                    is C2PAResult.Error -> "Ошибка анализа: ${result.message}"
-                }
+                val report = VideoAnalyzer.analyzeFull(context, it)
 
-
-
+                checkResult = buildCheckResult(report.c2pa)
+                weakIndicators = report.weakIndicators
 
                 checking = false
             }
@@ -62,12 +59,11 @@ fun MainScreen() {
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        // Кнопка выбора видео
+
         Button(onClick = { videoPickerLauncher.launch("video/*") }) {
-            Text(text = "Выбрать видео")
+            Text("Выбрать видео")
         }
 
-        // Видео
         selectedVideoUri?.let { uri ->
             key(uri) {
                 AndroidView(
@@ -95,18 +91,16 @@ fun MainScreen() {
             }
         }
 
+
         if (playbackError) {
             Text(
-                text = "Ошибка воспроизведения, попробуйте другое видео",
+                text = "Ошибка воспроизведения видео",
                 color = MaterialTheme.colorScheme.error
             )
         }
 
         if (checking) {
-            Text(
-                text = "Идет проверка...",
-                style = MaterialTheme.typography.bodyLarge
-            )
+            Text("Идет анализ...")
         }
 
         checkResult?.let {
@@ -116,11 +110,40 @@ fun MainScreen() {
             )
         }
 
+        if (weakIndicators.isNotEmpty()) {
+            Text(
+                text = "Обнаружены слабые индикаторы:",
+                style = MaterialTheme.typography.titleMedium
+            )
+
+            weakIndicators.forEach {
+                Text(
+                    text = "• ${it.description}",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Кнопка выхода
         Button(onClick = { activity?.finish() }) {
-            Text(text = "Выход из приложения")
+            Text("Выход из приложения")
         }
+    }
+}
+
+/**
+ * Формирование текста результата C2PA
+ */
+private fun buildCheckResult(c2pa: C2PAResult): String {
+    return when (c2pa) {
+        is C2PAResult.Found ->
+            "Видео содержит маркеры C2PA (${c2pa.sources.joinToString()})"
+
+        C2PAResult.NotFound ->
+            "Маркеры C2PA не обнаружены"
+
+        is C2PAResult.Error ->
+            "Ошибка анализа: ${c2pa.message}"
     }
 }
