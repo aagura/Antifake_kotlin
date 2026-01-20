@@ -6,6 +6,8 @@ import android.util.Log
 import com.example.antifake.model.AnalysisReport
 import com.example.antifake.model.C2PAResult
 import com.example.antifake.model.WeakIndicator
+import com.example.antifake.analyzer.HandlerNameScanner
+
 
 object Mp4Analyzer {
 
@@ -62,6 +64,19 @@ object Mp4Analyzer {
                             weakIndicators = weakIndicators
                         )
                     }
+                    "hdlr" -> {
+                        HandlerNameScanner.scan(
+                            boxPath = path,
+                            payload = payload,
+                            weakIndicators = weakIndicators
+                        )
+                    }
+                    "beam" -> {
+                        Log.i(TAG, "beam present")
+                        weakIndicators += WeakIndicator.BeamBox
+                    }
+
+
                 }
             }
         }
