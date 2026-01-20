@@ -1,84 +1,83 @@
 package com.example.antifake.analyzer
 
+import android.content.Context
+import android.net.Uri
 import android.util.Log
 import com.example.antifake.model.AnalysisReport
 import com.example.antifake.model.C2PAResult
 import com.example.antifake.model.WeakIndicator
-import java.io.InputStream
 
 object Mp4Analyzer {
 
     private const val TAG = "Mp4Analyzer"
 
-    fun analyze(input: InputStream): AnalysisReport {
+    fun analyze(context: Context, uri: Uri): AnalysisReport {
 
         val weakIndicators = mutableListOf<WeakIndicator>()
-        val c2paSources = mutableSetOf<C2PAResult.Source>()
 
-        var udtaFound = false
-        var metaFound = false
+        var udtaSeen = false
+        var metaSeen = false
 
-        Mp4BoxWalker.walk(input) { path, type, payload ->
+        val stream = context.contentResolver.openInputStream(uri)
+            ?: return AnalysisReport(
+                c2pa = C2PAResult.Error("Не удалось открыть файл"),
+                weakIndicators = emptyList()
+            )
 
-            when (type) {
+        stream.use { input ->
+            // ВАЖНО: порядок аргументов должен соответствовать Mp4BoxWalker:
+            // (path, type, payload)
+            Mp4BoxWalker.walk(input) { path, type, payload ->
 
-                "beam" -> {
-                    Log.i(TAG, "beam present")
-                    weakIndicators += WeakIndicator.BeamBox
-                }
+                when (type) {
 
-                "uuid" -> {
-                    Log.i(TAG, "uuid present")
-                    weakIndicators += WeakIndicator.UuidBox
-                    c2paSources += C2PAResult.Source.UUID_BOX
-                }
+                    "ftyp" -> {
+                        Log.i(TAG, "ftyp present")
+                        payload?.let { data ->
+                            FtypBrandScanner.scan(
+                                payload = data,
+                                weakIndicators = weakIndicators
+                            )
+                        }
+                    }
 
-                "udta" -> {
-                    udtaFound = true
-                    Log.i(TAG, "udta present")
+                    "udta" -> {
+                        udtaSeen = true
+                        Log.i(TAG, "udta present")
 
-                    UdtaMetaScanner.scan(
-                        boxPath = path,
-                        payload = payload,
-                        weakIndicators = weakIndicators
-                    )
-                }
+                        UdtaMetaScanner.scan(
+                            boxPath = path,
+                            payload = payload,
+                            weakIndicators = weakIndicators
+                        )
+                    }
 
-                "meta" -> {
-                    metaFound = true
-                    Log.i(TAG, "meta present")
+                    "meta" -> {
+                        metaSeen = true
+                        Log.i(TAG, "meta present")
 
-                    UdtaMetaScanner.scan(
-                        boxPath = path,
-                        payload = payload,
-                        weakIndicators = weakIndicators
-                    )
+                        UdtaMetaScanner.scan(
+                            boxPath = path,
+                            payload = payload,
+                            weakIndicators = weakIndicators
+                        )
+                    }
                 }
             }
         }
 
-        if (!udtaFound) {
+        if (!udtaSeen) {
             Log.i(TAG, "udta absent")
             weakIndicators += WeakIndicator.UdtaAbsent
         }
 
-        if (!metaFound) {
+        if (!metaSeen) {
             Log.i(TAG, "meta absent")
             weakIndicators += WeakIndicator.MetaAbsent
         }
 
-        val c2paResult =
-            if (c2paSources.isNotEmpty()) {
-                C2PAResult.Found(
-                    sources = c2paSources,
-                    count = c2paSources.size
-                )
-            } else {
-                C2PAResult.NotFound
-            }
-
         return AnalysisReport(
-            c2pa = c2paResult,
+            c2pa = C2PAResult.NotFound,
             weakIndicators = weakIndicators.distinct()
         )
     }

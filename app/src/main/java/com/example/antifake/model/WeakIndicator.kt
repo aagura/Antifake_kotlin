@@ -15,5 +15,9 @@ enum class WeakIndicator(val description: String) {
 
     // ───── Отсутствие ожидаемых данных ─────
     UdtaAbsent("Отсутствует udta (нет пользовательских метаданных)"),
-    MetaAbsent("Отсутствует meta (нет ISO metadata)")
+    MetaAbsent("Отсутствует meta (нет ISO metadata)"),
+    FtypBrandAnomaly(
+    "Нетипичные бренды ftyp (возможен ffmpeg / AI pipeline)"
+    ),
+
 }

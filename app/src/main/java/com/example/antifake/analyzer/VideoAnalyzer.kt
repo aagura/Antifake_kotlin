@@ -4,7 +4,6 @@ import android.content.Context
 import android.net.Uri
 import com.example.antifake.model.AnalysisReport
 import com.example.antifake.model.C2PAResult
-import java.io.InputStream
 
 object VideoAnalyzer {
 
@@ -26,21 +25,13 @@ object VideoAnalyzer {
         uri: Uri
     ): AnalysisReport {
         return try {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                analyzeMp4(input)
-            } ?: AnalysisReport(
-                c2pa = C2PAResult.Error("Не удалось открыть файл"),
-                weakIndicators = emptyList()
-            )
+            // Mp4Analyzer сам открывает поток по Uri
+            Mp4Analyzer.analyze(context, uri)
         } catch (e: Exception) {
             AnalysisReport(
                 c2pa = C2PAResult.Error(e.message ?: "Ошибка анализа"),
                 weakIndicators = emptyList()
             )
         }
-    }
-
-    private fun analyzeMp4(input: InputStream): AnalysisReport {
-        return Mp4Analyzer.analyze(input)
     }
 }
