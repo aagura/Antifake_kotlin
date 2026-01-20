@@ -6,64 +6,77 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /**
- * Низкоуровневый обход MP4-боксов (ISO BMFF)
+ * Универсальный обход MP4 (ISO BMFF) с извлечением payload
  */
 object Mp4BoxWalker {
 
     private const val TAG = "Mp4BoxWalker"
+    private const val VERBOSE = false
 
     fun walk(
         input: InputStream,
-        onBox: (path: String, type: String, size: Long) -> Unit
+        onBox: (path: String, type: String, payload: ByteArray?) -> Unit
     ) {
-        walkInternal(input, 0, "", onBox)
+        walkInternal(input, "", 0, onBox)
     }
 
     private fun walkInternal(
         input: InputStream,
-        depth: Int,
         path: String,
-        onBox: (path: String, type: String, size: Long) -> Unit
+        depth: Int,
+        onBox: (path: String, type: String, payload: ByteArray?) -> Unit
     ) {
         while (true) {
+
             val header = ByteArray(8)
             val read = input.read(header)
             if (read < 8) return
 
             val buffer = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN)
-            val size32 = buffer.int.toLong()
+            val size = buffer.int.toLong()
             val typeBytes = ByteArray(4)
             buffer.get(typeBytes)
             val type = String(typeBytes, Charsets.US_ASCII)
 
-            if (size32 < 8) return
+            if (size < 8) return
+
+            val payloadSize = size - 8
+            val payload = if (payloadSize > 0) {
+                input.readNBytes(payloadSize.toInt())
+            } else {
+                null
+            }
 
             val fullPath = if (path.isEmpty()) type else "$path/$type"
 
-            Log.d(TAG, "${"  ".repeat(depth)}↳ $type ($size32)")
-            onBox(fullPath, type, size32)
+            if (VERBOSE) {
+                Log.d(TAG, "↳ $type ($size)")
+            }
 
-            val payloadSize = size32 - 8
-            if (payloadSize <= 0) continue
+            onBox(fullPath, type, payload)
 
-            if (isContainer(type)) {
-                val limited = input.readNBytes(payloadSize.toInt())
+            if (isContainer(type) && payload != null) {
                 walkInternal(
-                    limited.inputStream(),
-                    depth + 1,
+                    payload.inputStream(),
                     fullPath,
+                    depth + 1,
                     onBox
                 )
-            } else {
-                input.skip(payloadSize)
             }
         }
     }
 
     private fun isContainer(type: String): Boolean {
         return type in setOf(
-            "moov", "trak", "mdia", "minf", "stbl",
-            "dinf", "edts", "udta", "meta"
+            "moov",
+            "trak",
+            "mdia",
+            "minf",
+            "stbl",
+            "dinf",
+            "edts",
+            "udta",
+            "meta"
         )
     }
 }

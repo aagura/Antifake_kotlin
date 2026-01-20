@@ -1,58 +1,85 @@
 package com.example.antifake.analyzer
 
+import android.util.Log
 import com.example.antifake.model.AnalysisReport
 import com.example.antifake.model.C2PAResult
 import com.example.antifake.model.WeakIndicator
 import java.io.InputStream
-import android.util.Log
 
-
-/**
- * Анализатор MP4 на наличие C2PA и слабых индикаторов
- */
 object Mp4Analyzer {
 
     private const val TAG = "Mp4Analyzer"
+
     fun analyze(input: InputStream): AnalysisReport {
 
         val weakIndicators = mutableListOf<WeakIndicator>()
         val c2paSources = mutableSetOf<C2PAResult.Source>()
 
-        Mp4BoxWalker.walk(input) { path, type, _ ->
+        var udtaFound = false
+        var metaFound = false
+
+        Mp4BoxWalker.walk(input) { path, type, payload ->
 
             when (type) {
 
                 "beam" -> {
-                    Log.d(TAG, "Weak indicator detected: BEAM box at $path")
+                    Log.i(TAG, "beam present")
                     weakIndicators += WeakIndicator.BeamBox
                 }
 
-                "meta" -> {
-                    Log.d(TAG, "Weak indicator detected: META box at $path")
-                    weakIndicators += WeakIndicator.MetaBox
+                "uuid" -> {
+                    Log.i(TAG, "uuid present")
+                    weakIndicators += WeakIndicator.UuidBox
+                    c2paSources += C2PAResult.Source.UUID_BOX
                 }
 
-                "uuid" -> {
-                    Log.d(TAG, "UUID box found at $path")
-                    c2paSources += C2PAResult.Source.UUID_BOX
-                    weakIndicators += WeakIndicator.UuidBox
+                "udta" -> {
+                    udtaFound = true
+                    Log.i(TAG, "udta present")
+
+                    UdtaMetaScanner.scan(
+                        boxPath = path,
+                        payload = payload,
+                        weakIndicators = weakIndicators
+                    )
+                }
+
+                "meta" -> {
+                    metaFound = true
+                    Log.i(TAG, "meta present")
+
+                    UdtaMetaScanner.scan(
+                        boxPath = path,
+                        payload = payload,
+                        weakIndicators = weakIndicators
+                    )
                 }
             }
         }
 
-
-        val c2pa = if (c2paSources.isNotEmpty()) {
-            C2PAResult.Found(
-                sources = c2paSources,
-                count = c2paSources.size
-            )
-        } else {
-            C2PAResult.NotFound
+        if (!udtaFound) {
+            Log.i(TAG, "udta absent")
+            weakIndicators += WeakIndicator.UdtaAbsent
         }
 
+        if (!metaFound) {
+            Log.i(TAG, "meta absent")
+            weakIndicators += WeakIndicator.MetaAbsent
+        }
+
+        val c2paResult =
+            if (c2paSources.isNotEmpty()) {
+                C2PAResult.Found(
+                    sources = c2paSources,
+                    count = c2paSources.size
+                )
+            } else {
+                C2PAResult.NotFound
+            }
+
         return AnalysisReport(
-            c2pa = c2pa,
-            weakIndicators = weakIndicators
+            c2pa = c2paResult,
+            weakIndicators = weakIndicators.distinct()
         )
     }
 }

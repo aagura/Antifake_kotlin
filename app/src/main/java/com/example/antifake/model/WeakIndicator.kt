@@ -1,21 +1,19 @@
 package com.example.antifake.model
 
 /**
- * Слабые индикаторы возможного AI-происхождения
+ * Слабые forensic-индикаторы происхождения видео
+ * Не являются доказательством, только наблюдения
  */
-sealed class WeakIndicator(
-    val description: String
-) {
+enum class WeakIndicator(val description: String) {
 
-    object BeamBox : WeakIndicator(
-        description = "Нестандартный MP4 box 'beam', часто встречается в AI-генераторах"
-    )
+    // ───── Структурные ─────
+    BeamBox("Нестандартный BEAM box"),
+    UuidBox("UUID box (возможный C2PA)"),
 
-    object MetaBox : WeakIndicator(
-        description = "Наличие meta-блока без стандартной XMP/C2PA структуры"
-    )
+    // ───── Метаданные ─────
+    MetaBox("AI-ключевые слова в meta/udta"),
 
-    object UuidBox : WeakIndicator(
-        description = "UUID box без зарегистрированного C2PA payload"
-    )
+    // ───── Отсутствие ожидаемых данных ─────
+    UdtaAbsent("Отсутствует udta (нет пользовательских метаданных)"),
+    MetaAbsent("Отсутствует meta (нет ISO metadata)")
 }
