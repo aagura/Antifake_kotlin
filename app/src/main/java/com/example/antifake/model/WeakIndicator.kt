@@ -20,6 +20,7 @@ enum class WeakIndicator(val description: String) {
     "Нетипичные бренды ftyp (возможен ffmpeg / AI pipeline)"
     ),
     HandlerToolchainDetected("В handler name обнаружены признаки toolchain/редактора (ffmpeg/lavf/x264/...)"),
+    ToolchainMarkersFound("Найдены строки toolchain/редакторов (ffmpeg/lavf/x264/...)"),
 
 
 
