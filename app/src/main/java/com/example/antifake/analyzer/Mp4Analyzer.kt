@@ -18,6 +18,9 @@ object Mp4Analyzer {
         var udtaSeen = false
         var metaSeen = false
 
+        var moovOffset: Long? = null
+        var mdatOffset: Long? = null
+
         val stream = context.contentResolver.openInputStream(uri)
             ?: return AnalysisReport(
                 c2pa = C2PAResult.Error("Не удалось открыть файл"),
@@ -25,8 +28,7 @@ object Mp4Analyzer {
             )
 
         stream.use { input ->
-            // ВАЖНО: порядок аргументов Mp4BoxWalker: (path, type, payload)
-            Mp4BoxWalker.walk(input) { path, type, payload ->
+            Mp4BoxWalker.walkWithOffsets(input) { path, type, payload, offset, size ->
 
                 when (type) {
 
@@ -38,6 +40,15 @@ object Mp4Analyzer {
                                 weakIndicators = weakIndicators
                             )
                         }
+                    }
+
+                    "moov" -> {
+                        if (moovOffset == null) moovOffset = offset
+                        // payload может быть null (если большой), но moov обычно небольшой
+                    }
+
+                    "mdat" -> {
+                        if (mdatOffset == null) mdatOffset = offset
                     }
 
                     "beam" -> {
@@ -93,7 +104,6 @@ object Mp4Analyzer {
                         )
                     }
 
-                    // Часто встречается у Apple/QuickTime metadata (внутри meta)
                     "keys", "ilst" -> {
                         ToolchainStringScanner.scan(
                             boxPath = path,
@@ -104,6 +114,13 @@ object Mp4Analyzer {
                 }
             }
         }
+
+        // moov placement (fast-start)
+        MoovPlacementScanner.analyze(
+            moovOffset = moovOffset,
+            mdatOffset = mdatOffset,
+            weakIndicators = weakIndicators
+        )
 
         if (!udtaSeen) {
             Log.i(TAG, "udta absent")
