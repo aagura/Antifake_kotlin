@@ -21,7 +21,10 @@ enum class WeakIndicator(val description: String) {
     ),
     HandlerToolchainDetected("В handler name обнаружены признаки toolchain/редактора (ffmpeg/lavf/x264/...)"),
     ToolchainMarkersFound("Найдены строки toolchain/редакторов (ffmpeg/lavf/x264/...)"),
-    MoovAfterMdat("moov расположен после mdat (non-fast-start)")
+    MoovAfterMdat("moov расположен после mdat (non-fast-start)"),
+    NoAudioTrack("В контейнере не обнаружен аудио-трек (по stsd)"),
+    NoVideoTrack("В контейнере не обнаружен видео-трек (по stsd)"),
+    UnusualCodec("Обнаружены нетипичные/неопознанные кодеки (по stsd)")
 
 
 

@@ -21,6 +21,8 @@ object Mp4Analyzer {
         var moovOffset: Long? = null
         var mdatOffset: Long? = null
 
+        val stsdAcc = StsdCodecScanner.Accumulator()
+
         val stream = context.contentResolver.openInputStream(uri)
             ?: return AnalysisReport(
                 c2pa = C2PAResult.Error("Не удалось открыть файл"),
@@ -28,7 +30,7 @@ object Mp4Analyzer {
             )
 
         stream.use { input ->
-            Mp4BoxWalker.walkWithOffsets(input) { path, type, payload, offset, size ->
+            Mp4BoxWalker.walkWithOffsets(input) { path, type, payload, offset, _ ->
 
                 when (type) {
 
@@ -42,14 +44,8 @@ object Mp4Analyzer {
                         }
                     }
 
-                    "moov" -> {
-                        if (moovOffset == null) moovOffset = offset
-                        // payload может быть null (если большой), но moov обычно небольшой
-                    }
-
-                    "mdat" -> {
-                        if (mdatOffset == null) mdatOffset = offset
-                    }
+                    "moov" -> if (moovOffset == null) moovOffset = offset
+                    "mdat" -> if (mdatOffset == null) mdatOffset = offset
 
                     "beam" -> {
                         Log.i(TAG, "beam present")
@@ -91,6 +87,7 @@ object Mp4Analyzer {
                     }
 
                     "hdlr" -> {
+                        // handler scanner уже "снижен по шуму" у тебя ранее
                         HandlerNameScanner.scan(
                             boxPath = path,
                             payload = payload,
@@ -111,11 +108,20 @@ object Mp4Analyzer {
                             weakIndicators = weakIndicators
                         )
                     }
+
+                    "stsd" -> {
+                        StsdCodecScanner.scan(
+                            boxPath = path,
+                            payload = payload,
+                            acc = stsdAcc,
+                            weakIndicators = weakIndicators
+                        )
+                    }
                 }
             }
         }
 
-        // moov placement (fast-start)
+        // moov placement (и индикатор MoovAfterMdat выставляется внутри сканера)
         MoovPlacementScanner.analyze(
             moovOffset = moovOffset,
             mdatOffset = mdatOffset,
@@ -126,12 +132,28 @@ object Mp4Analyzer {
             Log.i(TAG, "udta absent")
             weakIndicators += WeakIndicator.UdtaAbsent
         }
-
         if (!metaSeen) {
             Log.i(TAG, "meta absent")
             weakIndicators += WeakIndicator.MetaAbsent
         }
 
+        // Итог по кодекам (один лог на файл)
+        Log.i(
+            TAG,
+            "codec summary: video=${stsdAcc.videoCodecs.sorted()} audio=${stsdAcc.audioCodecs.sorted()} other=${stsdAcc.otherCodecs.sorted()} " +
+                    "avcProfiles=${stsdAcc.avcProfiles} audioParams=${stsdAcc.audioParams}"
+        )
+
+        if (stsdAcc.audioCodecs.isEmpty()) {
+            weakIndicators += WeakIndicator.NoAudioTrack
+            Log.w(TAG, "No audio codecs detected (NoAudioTrack)")
+        }
+        if (stsdAcc.videoCodecs.isEmpty()) {
+            weakIndicators += WeakIndicator.NoVideoTrack
+            Log.w(TAG, "No video codecs detected (NoVideoTrack)")
+        }
+
+        // Примечание: C2PA тут по-прежнему NotFound, так как мы пока не реализуем UUID/C2PA полноценный парсер.
         return AnalysisReport(
             c2pa = C2PAResult.NotFound,
             weakIndicators = weakIndicators.distinct()
